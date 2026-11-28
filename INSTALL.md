@@ -70,7 +70,7 @@ The default cascade needs no Bugbot token.
 
 ## Operating constraints
 
-- `claude-code-action` refuses `track_progress` on labeled events, and labels are the standard review request: the flag is gated with `github.event.action != 'labeled'` so progress tracking runs everywhere the action supports it.
+- `claude-code-action` accepts `track_progress` only on `opened`, `synchronize`, `ready_for_review`, and `reopened`, and fails the step on any other event. Rounds also start on the review label and on a body edit that acts as a push, so the flag is set only for those four events.
 - The hosted runner's `gh` predates `--slurp`: paginate with per-page `--jq` arrays merged through `jq -s 'add'`.
 - A failed cascade or Bugbot dispatch preserves its request. Repair the cause, then rerun the failed workflow on the final head.
 - A failed or uncertain consumption can follow a successful dispatch. Inspect existing downstream runs or summon comments before retrying.

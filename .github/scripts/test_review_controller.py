@@ -600,6 +600,25 @@ class GreenHeadBudgetTests(unittest.TestCase):
         self.assertGreaterEqual(timeout * 60 - rounds * seconds - macroscope_wait, 20 * 60)
 
 
+class AdjudicateInputTests(unittest.TestCase):
+    def test_progress_tracking_runs_only_on_the_events_the_action_accepts(self):
+        # seer #68 on 2026-11-28: a body edit replaced the push run of a new
+        # head and acted as that push, so the round started on an edited
+        # event. claude-code-action then failed: "track_progress for
+        # pull_request events is only supported for actions: opened,
+        # synchronize, ready_for_review, reopened. Current action: edited".
+        accepted = {"opened", "synchronize", "ready_for_review", "reopened"}
+        adjudicate = WORKFLOW.split("- id: adjudicate", 1)[1].split("\n            - ", 1)[0]
+        flag = re.search(
+            r"track_progress: \$\{\{ contains\(fromJSON\('(\[[^']*\])'\), github\.event\.action\) \}\}", adjudicate)
+        self.assertIsNotNone(flag, "track_progress must name the events it runs on")
+        self.assertEqual(set(json.loads(flag.group(1))), accepted)
+        # Every other event the job admits starts its round without the flag.
+        job_if = WORKFLOW.split("\n    correctness:\n", 1)[1].split("runs-on:", 1)[0]
+        admitted = set(re.findall(r"github\.event\.action == '(\w+)'", job_if))
+        self.assertEqual(admitted - accepted, {"edited"})
+
+
 class DispatchStepTests(BlockRunner):
     def test_round_start_is_recorded_before_the_model_call(self):
         run = self.run_block(DISPATCH, env_extra={"REVIEW_ROUND": "2", "GENERATION": "1"})
