@@ -876,11 +876,13 @@ jobs:
                   claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
                   github_token: ${{ steps.runeseer.outputs.token }}
                   allowed_bots: "runewright"
-                  # The progress comment runs wherever the action supports
-                  # it; only labeled events, the review label, refuse the
-                  # flag. The adjudicator runs on opus: the judging layer of
-                  # the review cascade gets the strongest reviewer.
-                  track_progress: ${{ github.event.action != 'labeled' }}
+                  # The progress comment runs only on the events the action
+                  # accepts it on. The action fails on any other event, and
+                  # two of them start rounds here: the review label, and a
+                  # body edit on a head that no ledger records. The
+                  # adjudicator runs on opus: the judging layer of the
+                  # review cascade gets the strongest reviewer.
+                  track_progress: ${{ contains(fromJSON('["opened", "synchronize", "ready_for_review", "reopened"]'), github.event.action) }}
                   # The turn cap is a hard stop against a runaway review loop:
                   # a normal round finishes well inside it, and the prompt's
                   # turn-efficiency rule keeps a capped round still valid.
