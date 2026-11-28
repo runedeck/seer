@@ -26,6 +26,7 @@ The round had already read the edited body in both cases. The edit had nothing l
 - `.github/scripts/test_review_controller.py`: one test for the kept ledger, the late thread, and a run that can judge.
 - Every consumer that calls the body at `main`.
 - Out of scope: on deck pull request 86 the Macroscope edit came after the round last read the body, so the body digest changed and the approval went stale by the current rule. Keeping the verdict there means leaving the Macroscope summary block out of the body digest, which narrows that rule. The owner decides that separately.
+- Out of scope: a free reviewer that reports only in its review body after the round opens no thread and starts no controller run, with or without an edit. Its output waits for the next round on main today. Judging it sooner needs a controller run when a free reviewer posts a review, which is a separate change.
 
 [CLIEDIT]: https://github.com/runedeck/cli/actions/runs/45303451016
 [SKELEDIT]: https://github.com/runedeck/skeleton/actions/runs/45303469613
