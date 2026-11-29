@@ -1608,9 +1608,8 @@ def ledger_digest(ledger_bytes: bytes) -> str:
 def ledger_line(ledger_bytes: bytes, artifact_id: int, ledger: dict[str, Any] | None = None) -> str:
     """The first line of the `ledger` check run's output text.
 
-    The seal verifiers read this line and nothing else from the check run:
-    the merge-seal binds reviewed_sha, generation, and the digest. The
-    artifact id lets a reader fetch the full ledger and prove it by the
+    A reader takes reviewed_sha, generation, and the digest from this line
+    alone. The artifact id lets it fetch the full ledger and prove it by the
     digest. Keys are sorted and the JSON is compact so the line is stable.
     """
     parsed = validate_ledger(ledger if ledger is not None else json.loads(ledger_bytes))

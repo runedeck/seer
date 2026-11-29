@@ -65,8 +65,8 @@ jobs:
         name: correctness
         # The controller invites the paid lane on every green head of a
         # same-repository pull request, draft or ready, from the first push:
-        # the paid review runs before the owner's first key touch, and the
-        # open-seal then attests a reviewed head. It also runs on a reopen,
+        # the paid review runs before the pull request is marked ready. It
+        # also runs on a reopen,
         # on the ready flip, and on the owner's review:runeseer label, which
         # forces a round the triage would stand down. A body edit rebuilds
         # the ledger only: the generation moves and no paid round starts.
@@ -608,9 +608,8 @@ jobs:
                   done
                   # GitHub keeps one waiting run per concurrency group and
                   # cancels the older one. So a body edit can replace the
-                  # waiting push run of a head that no run has recorded:
-                  # the open-seal pushes the seal, flips the draft, and
-                  # writes the nonce into the body within seconds. When no
+                  # waiting push run of a head that no run has recorded,
+                  # for example a push and a body edit within seconds. When no
                   # trusted ledger records this head, the edit run acts as
                   # the push run, and the consume step reads this output.
                   if [ "$LEDGER_ONLY" = "true" ] && { [ "${#previous_args[@]}" -eq 0 ] \
@@ -1671,10 +1670,8 @@ jobs:
             # edit it, so its first output line, `ledger: {...}`, is the
             # controller's word. The line carries the artifact id and the
             # sha256 of the artifact, so a reader fetches the full ledger and
-            # proves it, and the merge-seal binds reviewed_sha, generation,
-            # and digest. One check run per reviewed_sha: a generation bump
-            # edits it in place, then rerequests owner-seal on the head,
-            # because a check-run edit raises no pull request event.
+            # proves it. One check run per reviewed_sha: a generation bump
+            # edits it in place.
             - id: publish_ledger
               name: Publish the ledger check run
               if: always() && !cancelled() && steps.upload_ledger.outcome == 'success'
@@ -1682,7 +1679,6 @@ jobs:
                   GH_TOKEN: ${{ steps.runeseer.outputs.token }}
                   APP_SLUG: ${{ steps.runeseer.outputs.app-slug }}
                   REPO: ${{ github.repository }}
-                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
                   ARTIFACT_ID: ${{ steps.upload_ledger.outputs.artifact-id }}
               run: |
                   set -o pipefail
@@ -1715,14 +1711,6 @@ jobs:
                           || { echo "could not create the ledger check run on $reviewed; rerun the check"; exit 1; }
                       echo "ledger check run $created created: $line"
                   fi
-                  # owner-seal re-reads the ledger on a rerequest. A miss here
-                  # is not a failure: the owner's label touch re-runs it.
-                  for run_id in $(gh api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?check_name=owner-seal&per_page=100" \
-                      --jq '.check_runs[] | select(.status == "completed") | .id' 2>/dev/null); do
-                      gh api -X POST "repos/$REPO/check-runs/$run_id/rerequest" >/dev/null 2>&1 \
-                          && echo "owner-seal check run $run_id rerequested" \
-                          || echo "owner-seal check run $run_id was not rerequested; the owner can re-run it with a label touch"
-                  done
 
             # A review label requests one round, even when the scope stands down:
             # consuming the labels stops a later push from re-running the

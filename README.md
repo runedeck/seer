@@ -49,10 +49,10 @@ Only a new `review` label event cancels an active cascade. An `unlabeled` event 
 
 ## Known gaps
 
-- The green draft starts the funnel (owner decision 2026-09-21): the paid round runs on a same-repository draft before the owner's first key touch, bounded by the work item's budget, and `rune sign open` seals a reviewed head. `owner-seal` verifies the seal. It does not start anything.
+- The green draft starts the funnel (owner decision 2026-09-21): the paid round runs on a same-repository draft before the pull request is marked ready, bounded by the work item's budget. The owner's key signs release tags only (owner decision 2026-11-29), so no seal readies or merges a pull request.
 - A late review thread runs the mirror, which reports the approval stale and dismisses it. The ledger generation itself moves on the next controller run. A late lane check run (a free lane that completes after the controller ran) moves the generation only on the next pull request event. The `check_run` event carries no pull request payload, so the entry workflow cannot route it to the controller.
 - The lane table accepts an optional `check_slug` per lane for the app slug that reports its check runs. The Codex and Cursor slugs are not verified against a live head and default to the login slug.
-- The ledger has two carriers. The artifact holds the full record and is trusted by the run that uploaded it. The check run named `ledger` on `reviewed_sha`, written under the runeseer app, carries one line `ledger: {artifact_id, digest, generation, pull_request, reviewed_sha}`. `owner-seal` and `rune sign` read that line, and a reader who needs the threads fetches the artifact and proves it by the digest. The runeseer app needs `checks: write` for this, an installation change the owner accepts once.
+- The ledger has two carriers. The artifact holds the full record and is trusted by the run that uploaded it. The check run named `ledger` on `reviewed_sha`, written under the runeseer app, carries one line `ledger: {artifact_id, digest, generation, pull_request, reviewed_sha}`. A reader takes the binding record from that line, and a reader who needs the threads fetches the artifact and proves it by the digest. The runeseer app needs `checks: write` for this, an installation change the owner accepts once.
 - A round-start marker is a Runeseer comment. A user with write access can delete it, and the budget then undercounts by that round.
 
 ## Canon
