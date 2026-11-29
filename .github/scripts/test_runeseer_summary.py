@@ -1817,6 +1817,41 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual((edited["generation"], edited["verdict"], edited["coverage"]), (2, None, None))
         self.assertNotEqual(edited["body_digest"], recorded["body_digest"])
 
+    def test_bot_summary_block_is_no_body_edit(self):
+        # deck #86 and most pull requests on 2026-11-24 to 28: Macroscope wrote
+        # its summary into the body after the round had read it, the body
+        # digest moved, and the clean verdict went stale with nothing new to
+        # judge. The block moves no generation and drops no verdict. The raw
+        # digest still follows the live body, because the mirror compares it.
+        body = "Change: docs/changes/review-loop\n\n## Release Notes\n- N/A"
+        block = (
+            "<!-- Macroscope's pull request summary starts here -->\n"
+            "> [!NOTE]\n> ### Summary of {sha}\n"
+            "<!-- Macroscope's pull request summary ends here -->"
+        )
+        first = self.ledger()
+        recorded = SUMMARY.apply_verdict_to_ledger(first, SUMMARY.validate_verdict({**verdict(), "generation": 1}, SHA, 1, ledger=first))
+
+        def rebuilt(text, previous=recorded):
+            return SUMMARY.build_ledger(
+                pull_number=7, head=SHA, base=BASE, lanes=self.lanes, thread_nodes=[], check_runs=[], labels=[],
+                body=text, previous=previous)
+
+        added = rebuilt(body + "\n\n\n" + block.format(sha="abc1234"))
+        self.assertEqual((added["generation"], added["verdict"]), (1, recorded["verdict"]))
+        self.assertEqual(added["content_digest"], recorded["content_digest"])
+        self.assertNotEqual(added["body_digest"], recorded["body_digest"])
+        # Macroscope rewrites its block on every push: still no edit.
+        rewritten = rebuilt(body + "\n\n\n" + block.format(sha="def5678"), previous=added)
+        self.assertEqual((rewritten["generation"], rewritten["verdict"]), (1, recorded["verdict"]))
+        # An author edit outside the block still bumps the generation.
+        authored = rebuilt(body + "\n- Edited\n\n" + block.format(sha="def5678"), previous=added)
+        self.assertEqual((authored["generation"], authored["verdict"]), (2, None))
+        # A ledger written before content_digest compares the raw body.
+        legacy = {key: value for key, value in recorded.items() if key != "content_digest"}
+        self.assertEqual(rebuilt(body, previous=legacy)["generation"], 1)
+        self.assertEqual(rebuilt(body + "\n\n" + block.format(sha="abc1234"), previous=legacy)["generation"], 2)
+
     def test_work_item_is_bound_by_the_first_ledger(self):
         first = self.ledger()
         with self.assertRaisesRegex(SUMMARY.SummaryError, "work item changed from docs/changes/review-loop to pull/7"):

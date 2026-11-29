@@ -559,7 +559,9 @@ class ControllerStepTests(BlockRunner):
         run = self.controller(artifacts=artifacts, runs_by_id=runs_by_id, ledger=previous, runs=finished,
                               env_extra={"LEDGER_ONLY": "true"})
         self.assertEqual(run.returncode, 0, run.result.stderr)
-        self.assertEqual(run.ledger, previous)
+        # The kept ledger gains only the current content_digest: the fixture
+        # predates the field, and the raw digest is the same body.
+        self.assertEqual({key: value for key, value in run.ledger.items() if key != "content_digest"}, previous)
         self.assertEqual(run.outputs["generation"], "1")
         self.assertEqual((run.outputs["stand_down"], run.outputs["coverage"]), ("true", "paid"))
         self.assertEqual(run.posted, "")
@@ -573,6 +575,29 @@ class ControllerStepTests(BlockRunner):
         judged = self.controller(artifacts=artifacts, runs_by_id=runs_by_id, ledger=previous, runs=finished)
         self.assertEqual(judged.returncode, 0, judged.result.stderr)
         self.assertEqual((judged.ledger["generation"], judged.outputs["stand_down"]), (2, "false"))
+
+    def test_bot_summary_edit_keeps_the_verdict_and_takes_the_live_digest(self):
+        # Macroscope writes its summary block into the body after the round,
+        # and its own check run finishes at the same time. The edit keeps the
+        # verdict, and the kept ledger records the raw digest of the live
+        # body, so the mirror does not report the body stale.
+        artifacts, runs_by_id = trusted_artifact()
+        previous = recorded_ledger(lanes={**recorded_ledger()["lanes"], "macroscope": "pending"},
+                                   content_digest=SUMMARY.content_digest(BODY + "\n"))
+        finished = [check_run("quality"), check_run("macroscope", slug="macroscopeapp")]
+        summarized = (BODY + "\n\n\n<!-- Macroscope's pull request summary starts here -->\n> summary\n"
+                      "<!-- Macroscope's pull request summary ends here -->")
+        run = self.controller(artifacts=artifacts, runs_by_id=runs_by_id, ledger=previous, runs=finished,
+                              body=summarized, env_extra={"LEDGER_ONLY": "true"})
+        self.assertEqual(run.returncode, 0, run.result.stderr)
+        self.assertEqual((run.ledger["generation"], run.ledger["verdict"]), (1, previous["verdict"]))
+        self.assertEqual(run.ledger["body_digest"], hashlib.sha256((summarized + "\n").encode()).hexdigest())
+        self.assertEqual(run.ledger["content_digest"], previous["content_digest"])
+        self.assertEqual((run.outputs["stand_down"], run.outputs["coverage"]), ("true", "paid"))
+        # An author edit with the block still drops the verdict.
+        authored = self.controller(artifacts=artifacts, runs_by_id=runs_by_id, ledger=previous, runs=finished,
+                                   body=summarized.replace("- N/A", "- Edited"), env_extra={"LEDGER_ONLY": "true"})
+        self.assertEqual((authored.ledger["generation"], authored.ledger["verdict"]), (2, None))
 
     def test_edit_on_an_unrecorded_head_acts_as_the_push_it_replaced(self):
         # cli #91 on 2026-11-25: the open-seal pushed the seal, flipped the

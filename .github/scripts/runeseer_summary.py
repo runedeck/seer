@@ -1410,6 +1410,29 @@ def body_digest(body: Any) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# Macroscope writes its summary of the diff into the pull request body
+# between these markers, often after a round has read the body. The block
+# is a bot's account of the change, not the author's claims, so writing it
+# is no body edit: it moves no generation and drops no verdict.
+BOT_SUMMARY_BLOCKS = (
+    re.compile(
+        r"<!-- Macroscope's pull request summary starts here -->.*?"
+        r"<!-- Macroscope's pull request summary ends here -->",
+        re.DOTALL,
+    ),
+)
+
+
+def content_digest(body: Any) -> str:
+    """The digest of the author's body: bot summary blocks and surrounding
+    whitespace left out, so a bot that adds or rewrites its block changes
+    nothing here."""
+    text = body if isinstance(body, str) else ""
+    for block in BOT_SUMMARY_BLOCKS:
+        text = block.sub("", text)
+    return hashlib.sha256(text.strip().encode("utf-8")).hexdigest()
+
+
 def validate_ledger(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict) or value.get("schema") != LEDGER_SCHEMA:
         raise SummaryError("The ledger must be a schema 1 object.")
@@ -1452,7 +1475,9 @@ def build_ledger(
     """Build the per-pull-request ledger for one head.
 
     A new thread, a lane status change, or a body edit on the same head
-    increments the generation. A new head starts at generation one and
+    increments the generation. A bot summary block is not part of the body
+    for this test (content_digest), but body_digest still records the raw
+    body, which the consumer's mirror compares. A new head starts at generation one and
     carries no disposition forward. The reviewer lane's status is the
     controller's own record, so the same head keeps it unless an override
     names it. A work item recorded on an earlier head is bound: a body
@@ -1474,6 +1499,7 @@ def build_ledger(
         overrides[REVIEWER_LANE] = previous["lanes"][REVIEWER_LANE]
     statuses = lane_statuses(lanes, threads, check_runs, labels, overrides)
     digest = body_digest(body)
+    content = content_digest(body)
     work_item = work_item_from_body(body, pull_number)
     generation = 1
     verdict: dict[str, Any] | None = None
@@ -1505,7 +1531,13 @@ def build_ledger(
                 thread["id"] for thread in previous["threads"]
             }
             same_lanes = statuses == previous["lanes"]
-            same_body = digest == previous.get("body_digest")
+            # A ledger written before content_digest existed can only be
+            # compared by its raw digest.
+            earlier_content = previous.get("content_digest")
+            if isinstance(earlier_content, str):
+                same_body = content == earlier_content
+            else:
+                same_body = digest == previous.get("body_digest")
             generation = previous["generation"]
             verdict = previous.get("verdict")
             coverage = previous.get("coverage")
@@ -1522,6 +1554,7 @@ def build_ledger(
         "work_item": work_item,
         "paid_rounds": paid_rounds,
         "body_digest": digest,
+        "content_digest": content,
         "lanes": statuses,
         "threads": threads,
         "coverage": coverage,

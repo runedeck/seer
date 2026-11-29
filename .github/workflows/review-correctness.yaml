@@ -691,8 +691,11 @@ jobs:
                   # the generation and drop the verdict. When the previous
                   # ledger on this head already records this body and every
                   # live thread, the edit has nothing to record: the run keeps
-                  # that ledger byte for byte, with its generation and its
-                  # verdict. A new thread or a new body still rebuilds it.
+                  # that ledger, with its generation and its verdict. A new
+                  # thread or a new body still rebuilds it. The body compares
+                  # by content_digest, so a bot summary block written into the
+                  # body counts as no edit. The kept ledger takes the current
+                  # body_digest, because the mirror compares the raw body.
                   # Lane statuses are left out on purpose. A lane that
                   # finishes after the round starts no run of its own, with
                   # or without an edit, so its output waits for the next
@@ -703,10 +706,15 @@ jobs:
                       && jq -e --slurpfile previous "$work/previous/runeseer-ledger.json" '
                           $previous[0] as $earlier
                           | .reviewed_sha == $earlier.reviewed_sha
-                          and .body_digest == $earlier.body_digest
+                          and (if ($earlier.content_digest | type) == "string"
+                              then .content_digest == $earlier.content_digest
+                              else .body_digest == $earlier.body_digest end)
                           and ([.threads[].id] - [$earlier.threads[].id] | length == 0)' \
                           runeseer-ledger.json >/dev/null; then
-                      command cp "$work/previous/runeseer-ledger.json" runeseer-ledger.json
+                      jq --slurpfile current runeseer-ledger.json \
+                          '. + {body_digest: $current[0].body_digest, content_digest: $current[0].content_digest}' \
+                          "$work/previous/runeseer-ledger.json" > "$work/kept-ledger.json" \
+                          && command mv "$work/kept-ledger.json" runeseer-ledger.json
                       generation=$(jq -r '.generation' runeseer-ledger.json)
                       echo "generation=$generation" >> "$GITHUB_OUTPUT"
                       echo "the previous ledger already records this body and every thread; the edit keeps generation $generation"
